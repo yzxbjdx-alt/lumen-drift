@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Drift — Survey of the Veridian Reach</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #03040a;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe9ff; }
+  #game { display: block; cursor: crosshair; }
+
+  /* Top instrument bar: fuel, data, relics, clock, survey. */
+  #hud-top { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 18px;
+    align-items: center; padding: 10px 16px; pointer-events: none;
+    background: linear-gradient(rgba(3, 6, 14, 0.85), rgba(3, 6, 14, 0));
+    font-size: 14px; letter-spacing: 0.04em; z-index: 5; }
+  #hud-top .brand { font-weight: 700; color: #ffd26e; letter-spacing: 0.12em; }
+  .stat b { color: #fff; font-weight: 650; }
+  .stat .dim { color: #9db4d6; font-size: 12px; }
+  #fuel-wrap { display: flex; align-items: center; gap: 8px; }
+  #fuel-track { width: 130px; height: 10px; background: rgba(255, 255, 255, 0.14);
+    border-radius: 5px; overflow: hidden; }
+  #fuel-bar { height: 100%; width: 100%; background: #57c98a; border-radius: 5px;
+    transition: width 0.25s; }
+  #fuel-bar.low { background: #ff6b5e; }
+  .low { color: #ff8d82 !important; }
+
+  /* Discovery log, right side. */
+  #log-panel { position: fixed; top: 54px; right: 14px; width: 320px; max-height: 46vh;
+    overflow-y: auto; background: rgba(4, 8, 18, 0.72); border: 1px solid rgba(140, 170, 220, 0.25);
+    border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; z-index: 5; }
+  #log-panel h2 { font-size: 11px; letter-spacing: 0.18em; color: #9db4d6; margin-bottom: 6px; }
+  .log-line { margin-bottom: 6px; }
+  .log-sol { color: #ffd26e; font-weight: 600; margin-right: 6px; }
+  .log-relic { color: #d9c2ff; }
+  .log-warn { color: #ffb3ab; }
+  .log-dim { color: #8fa5c4; }
+
+  /* Objective line, bottom left. */
+  #objective { position: fixed; left: 16px; bottom: 64px; font-size: 14px; color: #c9dcf5;
+    text-shadow: 0 1px 4px #000; z-index: 5; pointer-events: none; }
+  #objective .label { color: #9db4d6; font-size: 11px; letter-spacing: 0.18em; display: block; }
+
+  /* Buttons, bottom centre: mouse play. */
+  #controls { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; z-index: 6; }
+  #controls button { pointer-events: auto; background: rgba(10, 18, 38, 0.85);
+    color: #dfe9ff; border: 1px solid rgba(140, 170, 220, 0.45); border-radius: 6px;
+    padding: 9px 14px; font-size: 13px; font-weight: 600; letter-spacing: 0.05em; cursor: pointer; }
+  #controls button:hover { background: rgba(30, 48, 84, 0.9); border-color: #ffd26e; }
+  #controls button.primary { border-color: #ffd26e; color: #ffd26e; }
+
+  /* Discovery banner, top centre. */
+  #banner { position: fixed; top: 54px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    max-width: 640px; background: rgba(4, 8, 18, 0.88); border: 1px solid #ffd26e;
+    border-radius: 8px; padding: 10px 18px; font-size: 15px; line-height: 1.45; color: #fff;
+    opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; z-index: 7; text-align: center; }
+  #banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Title overlay. */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(2, 4, 10, 0.55); z-index: 10; }
+  .overlay.hidden { display: none; }
+  .panel { background: rgba(4, 8, 18, 0.92); border: 1px solid rgba(140, 170, 220, 0.35);
+    border-radius: 12px; padding: 30px 38px; max-width: 620px; text-align: center; }
+  .panel h1 { font-size: 34px; letter-spacing: 0.14em; color: #ffd26e; margin-bottom: 4px; }
+  .panel h2 { font-size: 15px; font-weight: 500; color: #9db4d6; margin-bottom: 16px; letter-spacing: 0.06em; }
+  .panel p { font-size: 15px; line-height: 1.65; color: #dfe9ff; margin-bottom: 12px; text-align: left; }
+  .panel .keys { font-size: 13px; color: #9db4d6; line-height: 1.8; margin-bottom: 18px; text-align: left; }
+  .panel .keys b { color: #fff; }
+  .panel button { background: #ffd26e; color: #1a1206; border: none; border-radius: 8px;
+    padding: 12px 28px; font-size: 16px; font-weight: 700; letter-spacing: 0.06em; cursor: pointer; }
+  .panel button:hover { background: #ffdd8f; }
+  #complete-score { font-size: 15px; color: #8fe6a0; margin-bottom: 18px; }
+  .panel .row { display: flex; gap: 10px; justify-content: center; }
+  .panel .row button.ghost { background: transparent; color: #dfe9ff;
+    border: 1px solid rgba(140, 170, 220, 0.45); }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud-top">
+  <span class="brand">LUMEN DRIFT</span>
+  <span id="fuel-wrap"><span class="dim">FUEL</span><span id="fuel-track"><span id="fuel-bar"></span></span><b id="fuel-text">100% He-3</b></span>
+  <span class="stat">DATA <b id="data-text">0</b></span>
+  <span class="stat">RELICS <b id="relic-text">0 / 4</b></span>
+  <span class="stat"><b id="sol-text">SOL 0.0 / 12</b></span>
+  <span class="stat"><b id="survey-text">0% surveyed</b></span>
+  <span class="stat"><span class="dim">VEL</span> <b id="speed-text">0 u/s</b></span>
+</div>
+
+<div id="log-panel"><h2>DISCOVERY LOG</h2></div>
+
+<div id="banner"></div>
+
+<div id="objective"><span class="label">OBJECTIVE</span><span id="objective-text">Scan a world, then dock to survey it.</span></div>
+
+<div id="controls">
+  <button id="btn-scan" class="primary">SCAN [SPACE]</button>
+  <button id="btn-dock">DOCK [E]</button>
+  <button id="btn-beacon">RESCUE [R]</button>
+  <button id="btn-view">SYSTEM VIEW [M]</button>
+  <button id="btn-sound">SOUND ON</button>
+</div>
+
+<div id="title-overlay" class="overlay">
+  <div class="panel">
+    <h1>LUMEN DRIFT</h1>
+    <h2>Survey of the Veridian Reach &mdash; skiff SS Lumen, solo crew: you</h2>
+    <p>Eight worlds orbit the star Veridia, and none of them is mapped. Fly the
+    survey skiff out from Haven Station, scan what your scope can reach, and dock
+    with each world to log what you find. Thrust burns helium-3; Haven is the only
+    fuel in the Reach. The far worlds pay best &mdash; if you can afford the trip.</p>
+    <div class="keys">
+      <b>W / &uarr;</b> thrust &nbsp;&middot;&nbsp; <b>A D / &larr; &rarr;</b> steer &nbsp;&middot;&nbsp;
+      <b>S / &darr;</b> retro burn<br>
+      <b>Click a world</b> autopilot &nbsp;&middot;&nbsp; <b>Click empty space</b> waypoint<br>
+      <b>SPACE</b> scan &nbsp;&middot;&nbsp; <b>E</b> dock &nbsp;&middot;&nbsp; <b>R</b> rescue tug &nbsp;&middot;&nbsp;
+      <b>M</b> system view &nbsp;&middot;&nbsp; <b>Wheel</b> zoom
+    </div>
+    <button id="btn-launch">LAUNCH THE SURVEY</button>
+  </div>
+</div>
+
+<div id="complete-overlay" class="overlay hidden">
+  <div class="panel">
+    <h1>SURVEY COMPLETE</h1>
+    <h2>The Veridian Reach is mapped &mdash; every world, every relic, logged.</h2>
+    <p id="complete-score"></p>
+    <div class="row">
+      <button id="btn-continue" class="ghost">KEEP EXPLORING</button>
+      <button id="btn-restart">FLY AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
